@@ -1,0 +1,17 @@
+{
+	"luci-app-iptv-hub": {
+		"description": "Grant UCI and ubus access for luci-app-iptv-hub",
+		"read": {
+			"ubus": {
+				"luci.iptv_hub": [ "status", "channels_preview", "log" ]
+			},
+			"uci": [ "iptv_hub" ]
+		},
+		"write": {
+			"ubus": {
+				"luci.iptv_hub": [ "refresh", "restart" ]
+			},
+			"uci": [ "iptv_hub" ]
+		}
+	}
+}

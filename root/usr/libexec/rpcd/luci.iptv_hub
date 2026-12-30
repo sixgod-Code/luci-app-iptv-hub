@@ -1,0 +1,117 @@
+#!/bin/sh
+# LuCI2 ubus RPC backend for luci-app-iptv-hub
+
+. /usr/share/libubox/jshn.sh
+
+get_port() {
+	uci -q get iptv_hub.global.port || echo "8088"
+}
+
+get_lan_ip() {
+	uci -q get network.lan.ipaddr || echo "192.168.9.3"
+}
+
+is_running() {
+	pgrep -f "/usr/bin/iptv-hub" >/dev/null 2>&1
+}
+
+fetch_api() {
+	local path="$1"
+	local port
+	port=$(get_port)
+	if command -v curl >/dev/null 2>&1; then
+		curl -fsS --max-time 3 "http://127.0.0.1:${port}${path}" 2>/dev/null || true
+	elif command -v wget >/dev/null 2>&1; then
+		wget -qO- -T 3 "http://127.0.0.1:${port}${path}" 2>/dev/null || true
+	fi
+}
+
+case "$1" in
+"list")
+	json_init
+	json_add_object "status"
+	json_close_object
+	json_add_object "channels_preview"
+	json_close_object
+	json_add_object "refresh"
+	json_close_object
+	json_add_object "restart"
+	json_close_object
+	json_add_object "log"
+	json_close_object
+	json_dump
+	json_cleanup
+	;;
+"call")
+	case "$2" in
+	"status")
+		port=$(get_port)
+		lan_ip=$(get_lan_ip)
+		enabled=$(uci -q get iptv_hub.global.enabled || echo "1")
+		running=0
+		is_running && running=1
+		health_json=""
+		if [ "$running" -eq 1 ]; then
+			health_json=$(fetch_api "/api/health")
+		fi
+		if [ -n "$health_json" ]; then
+			printf '{"running":true,"enabled":%s,"port":%s,"lan_ip":"%s","health":%s}\n' \
+				"$( [ "$enabled" = "1" ] && echo true || echo false )" \
+				"$port" "$lan_ip" "$health_json"
+		else
+			printf '{"running":%s,"enabled":%s,"port":%s,"lan_ip":"%s","health":null}\n' \
+				"$( [ "$running" -eq 1 ] && echo true || echo false )" \
+				"$( [ "$enabled" = "1" ] && echo true || echo false )" \
+				"$port" "$lan_ip"
+		fi
+		;;
+	"channels_preview")
+		if is_running; then
+			res=$(fetch_api "/api/channels")
+			if [ -n "$res" ]; then
+				printf '%s\n' "$res"
+			else
+				printf '{"total":0,"groups":[],"channels":[]}\n'
+			fi
+		else
+			printf '{"total":0,"groups":[],"channels":[]}\n'
+		fi
+		;;
+	"refresh")
+		port=$(get_port)
+		if is_running; then
+			if command -v curl >/dev/null 2>&1; then
+				res=$(curl -fsS --max-time 4 -X POST "http://127.0.0.1:${port}/api/refresh" 2>/dev/null || true)
+			else
+				res=""
+			fi
+			if [ -n "$res" ]; then
+				printf '%s\n' "$res"
+			else
+				printf '{"started":false,"reason":"request_failed"}\n'
+			fi
+		else
+			printf '{"started":false,"reason":"not_running"}\n'
+		fi
+		;;
+	"restart")
+		/etc/init.d/iptv_hub restart >/dev/null 2>&1 || true
+		printf '{"ok":true}\n'
+		;;
+	"log")
+		json_init
+		if command -v logread >/dev/null 2>&1; then
+			logs=$(logread -e iptv-hub 2>/dev/null | tail -n 80)
+			json_add_string "log" "$logs"
+		else
+			json_add_string "log" ""
+		fi
+		json_dump
+		json_cleanup
+		;;
+	*)
+		printf '{"error":"unknown_method"}\n'
+		;;
+	esac
+	;;
+esac

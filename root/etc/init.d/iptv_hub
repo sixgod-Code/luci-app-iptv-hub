@@ -1,0 +1,66 @@
+#!/bin/sh /etc/rc.common
+
+USE_PROCD=1
+START=99
+STOP=10
+
+PROG="/usr/bin/iptv-hub"
+CACHE_DIR="/tmp/iptv-hub"
+
+start_service() {
+	[ -x "$PROG" ] || return 0
+
+	config_load "iptv_hub"
+
+	local enabled listen_addr port preset custom_urls filter_ipv6
+	local refresh_minutes probe_concurrency probe_timeout_ms max_channels max_lines user_agent
+
+	config_get_bool enabled global enabled 1
+	[ "$enabled" -eq 1 ] || return 0
+
+	config_get listen_addr global listen_addr "0.0.0.0"
+	config_get port global port "8088"
+	config_get preset global preset "recommended"
+	config_get custom_urls global custom_urls ""
+	config_get_bool filter_ipv6 global filter_ipv6 1
+	config_get refresh_minutes global refresh_minutes "360"
+	config_get probe_concurrency global probe_concurrency "10"
+	config_get probe_timeout_ms global probe_timeout_ms "4500"
+	config_get max_channels global max_channels "400"
+	config_get max_lines global max_lines_per_channel "2"
+	config_get user_agent global user_agent "okhttp/4.12.0"
+
+	local filter_flag="true"
+	[ "$filter_ipv6" -eq 0 ] && filter_flag="false"
+
+	mkdir -p "$CACHE_DIR"
+
+	procd_open_instance "iptv_hub"
+	procd_set_param command "$PROG" \
+		--listen "${listen_addr}:${port}" \
+		--preset "$preset" \
+		--filter-ipv6 "$filter_flag" \
+		--refresh-minutes "$refresh_minutes" \
+		--probe-concurrency "$probe_concurrency" \
+		--probe-timeout-ms "$probe_timeout_ms" \
+		--max-channels "$max_channels" \
+		--max-lines-per-channel "$max_lines" \
+		--cache-dir "$CACHE_DIR" \
+		--user-agent "$user_agent"
+	[ -n "$custom_urls" ] && procd_append_param command --custom-urls "$custom_urls"
+	procd_set_param env RUST_LOG="info"
+	procd_set_param limits nofile="4096 4096"
+	procd_set_param respawn 3600 5 5
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+reload_service() {
+	stop
+	start
+}
+
+service_triggers() {
+	procd_add_reload_trigger "iptv_hub"
+}

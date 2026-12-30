@@ -1,0 +1,28 @@
+[package]
+name = "iptv-hub"
+version = "1.0.0"
+edition = "2021"
+description = "Lightweight IPTV playlist aggregator, health prober and zero-copy streaming proxy for OpenWrt/ImmortalWrt"
+license = "MIT"
+
+[dependencies]
+axum = { version = "0.7", features = ["http1", "tokio", "query"] }
+base64 = "0.22"
+bytes = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+clap = { version = "4", features = ["derive", "env"] }
+futures-util = "0.3"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "stream", "gzip", "deflate"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "signal", "fs"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
+url = "2"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
