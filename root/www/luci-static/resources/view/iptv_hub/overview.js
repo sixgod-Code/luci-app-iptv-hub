@@ -63,7 +63,8 @@ function renderStatusGrid(st) {
 		runBadge = badge('未运行', '#dc2626');
 	}
 
-	var host = (st.lan_ip || window.location.hostname || '192.168.9.3') + ':' + (st.port || 8088);
+	var rawIp = (st.lan_ip || window.location.hostname || '192.168.9.3').replace(/\/.*$/, '');
+	var host = rawIp + ':' + (st.port || 8088);
 	var baseUrl = 'http://' + host;
 	var m3uUrl = baseUrl + '/live.m3u';
 	var apiUrl = baseUrl + '/api/channels';

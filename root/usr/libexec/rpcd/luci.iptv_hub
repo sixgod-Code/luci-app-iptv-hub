@@ -8,7 +8,9 @@ get_port() {
 }
 
 get_lan_ip() {
-	uci -q get network.lan.ipaddr || echo "192.168.9.3"
+	local ip
+	ip=$(uci -q get network.lan.ipaddr || echo "192.168.9.3")
+	printf '%s\n' "${ip%%/*}"
 }
 
 is_running() {
