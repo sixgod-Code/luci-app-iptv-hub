@@ -20,6 +20,9 @@ pub fn parse_and_merge(
     for (content, group_override) in raw_feeds {
         let parsed = parse_single_feed(content, group_override.as_deref(), filter_ipv6);
         for item in parsed {
+            if is_noise_group(&item.group) {
+                continue;
+            }
             let norm_key = normalize_channel_key(&item.name);
             if norm_key.is_empty() {
                 continue;
@@ -231,6 +234,10 @@ pub fn is_supported_stream_url(raw: &str, filter_ipv6: bool) -> bool {
 fn clean_group_name(raw: &str) -> String {
     let first = raw.split(';').next().unwrap_or(raw).trim();
     first.to_string()
+}
+
+fn is_noise_group(group: &str) -> bool {
+    group.contains("更新时间") || group.contains("更新公告") || group.contains("免责声明")
 }
 
 fn infer_group(name: &str) -> String {

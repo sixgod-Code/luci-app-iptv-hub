@@ -1,6 +1,6 @@
 [package]
 name = "iptv-hub"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2021"
 description = "Lightweight IPTV playlist aggregator, health prober and zero-copy streaming proxy for OpenWrt/ImmortalWrt"
 license = "MIT"

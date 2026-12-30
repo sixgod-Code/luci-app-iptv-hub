@@ -136,6 +136,7 @@ struct ChannelDto {
     logo: String,
     latency_ms: u64,
     line_count: usize,
+    format: &'static str,
     play_url: String,
 }
 
@@ -146,6 +147,33 @@ struct ChannelsResponse {
     total: usize,
     groups: Vec<String>,
     channels: Vec<ChannelDto>,
+}
+
+fn is_channel_hls(lines: &[crate::config::LiveLine]) -> bool {
+    if let Some(first) = lines.first() {
+        let ct = first.content_type.to_ascii_lowercase();
+        if ct.contains("mpegurl") || ct.contains("m3u") {
+            return true;
+        }
+        let path = first
+            .url
+            .split('?')
+            .next()
+            .unwrap_or(&first.url)
+            .to_ascii_lowercase();
+        if path.ends_with(".m3u8") || path.ends_with(".m3u") {
+            return true;
+        }
+    }
+    false
+}
+
+fn channel_stream_path(id: &str, hls: bool) -> String {
+    if hls {
+        format!("/stream/{id}.m3u8")
+    } else {
+        format!("/stream/{id}")
+    }
 }
 
 async fn api_channels(
@@ -162,6 +190,8 @@ async fn api_channels(
         if !groups.iter().any(|g| g == &ch.group) {
             groups.push(ch.group.clone());
         }
+        let hls = is_channel_hls(&ch.lines);
+        let stream_path = channel_stream_path(&ch.id, hls);
         channels.push(ChannelDto {
             id: ch.id.clone(),
             number: idx + 1,
@@ -170,7 +200,8 @@ async fn api_channels(
             logo: ch.logo.clone(),
             latency_ms: ch.latency_ms,
             line_count: ch.lines.len(),
-            play_url: format!("{base}/stream/{}", ch.id),
+            format: if hls { "hls" } else { "stream" },
+            play_url: format!("{base}{stream_path}"),
         });
     }
 
@@ -209,9 +240,10 @@ async fn live_m3u(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Res
         let safe_group = ch.group.replace('"', "");
         let safe_logo = ch.logo.replace('"', "");
         let safe_name = ch.name.replace('\n', " ").replace('\r', "");
+        let stream_path = channel_stream_path(&ch.id, is_channel_hls(&ch.lines));
         out.push_str(&format!(
-            "#EXTINF:-1 tvg-id=\"{}\" tvg-name=\"{}\" tvg-logo=\"{}\" group-title=\"{}\",{}\n{}/stream/{}\n",
-            ch.id, safe_name, safe_logo, safe_group, safe_name, base, ch.id
+            "#EXTINF:-1 tvg-id=\"{}\" tvg-name=\"{}\" tvg-logo=\"{}\" group-title=\"{}\",{}\n{}{}\n",
+            ch.id, safe_name, safe_logo, safe_group, safe_name, base, stream_path
         ));
     }
 
@@ -231,10 +263,16 @@ struct StreamQuery {
 
 async fn stream_channel(
     State(state): State<Arc<AppState>>,
-    Path(id): Path<String>,
+    Path(raw_id): Path<String>,
     Query(q): Query<StreamQuery>,
     headers: HeaderMap,
 ) -> Response {
+    let id = raw_id
+        .trim_end_matches(".m3u8")
+        .trim_end_matches(".m3u")
+        .trim_end_matches(".ts")
+        .trim_end_matches(".flv");
+
     let lines = {
         let pl = state.playlist.read().await;
         pl.channels
